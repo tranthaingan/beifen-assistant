@@ -1,0 +1,4 @@
+#ba_panel .ba_body{display:flex;flex-direction:column;gap:6px}
+#ba_panel .ba_row{display:flex;gap:6px;flex-wrap:wrap}
+#ba_panel .ba_row .menu_button{flex:1;white-space:nowrap}
+#ba_statuswhite-space:pre-wrap;opacity:.8;min-height:1.4em
