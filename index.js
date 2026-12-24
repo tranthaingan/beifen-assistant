@@ -1,37 +1,37 @@
-const KEY = 'backup_assistant';
-const CHUNK = 8 * 1024 * 1024;
-const TYPES = { termux: '本地 Termux', tauritavern: 'TauriTavern', sillydroid: 'SillyDroid', pc: '电脑版', docker: '云端 / Docker', other: '其他' };
-const ctx = () => SillyTavern.getContext();
+常量 钥匙 = '备份助手';
+常量 块 = 8 * 1024 * 1024;
+常量 类型 = { 终端: '本地Termux', 陶里酒馆: “陶里酒馆”, 傻瓜机器人: “SillyDroid”, 个人电脑: '电脑版', Docker: '云端/ Docker', 其他: '其他' };
+ = => .;
 
 // 配置只存浏览器本地：Token 不会进 settings.json，也就不会被备份上传
-const isTauri = () => !!(window.__TAURITAVERN__ || window.__TAURI__ || window.__TAURI_INTERNALS__);
-const cfg = Object.assign(
-    { repo: '', token: '', pass: '', type: isTauri() ? 'tauritavern' : '', name: '', days: 0, last: 0, armed: '' },
-    JSON.parse(localStorage.getItem(KEY) || '{}'),
+ = => !!. || . || .;
+常量 cfg = 目的.分配(
+    { 仓库: '', 令牌: '', 经过: '', 类型: 伊塔乌里() ? 'tauritavern' : '', 姓名: '', 天: 0, 最后的: 0, 武装: '' },
+    JSON.解析(本地存储.获取项(钥匙) || '{}'),
 );
-const save = () => localStorage.setItem(KEY, JSON.stringify(cfg));
-const status = (t) => { const el = document.getElementById('ba_status'); if (el) el.textContent = t; };
-const folder = () => 'backups/' + cfg.type + (cfg.name ? '-' + cfg.name.replace(/[^\p{L}\p{N}_-]/gu, '_') : '');
+ = => ., .;
+ => .; . ; ;
+ = => + . + . ? + .., : ;
 
 /* ---------- 酒馆接口 ---------- */
-async function st(url, body, as = 'json') {
-    const form = body instanceof FormData;
-    const headers = ctx().getRequestHeaders();
-    if (form) delete headers['Content-Type'];
+异步 功能 英石(网址, 身体, 作为 = 'json') {
+    常量 形式 = 身体 实例 表单数据;
+    常量 标题 = ctx().获取请求头();
+    如果 (form) delete headers['Content-Type'];
     const res = await fetch(url, { method: 'POST', headers, body: form ? body : JSON.stringify(body ?? {}) });
     if (!res.ok) throw new Error(`酒馆接口 ${url} 出错（${res.status}）`);
     if (as === 'none') return;
     return as === 'blob' ? res.blob() : res.json();
 }
-const toB64 = (blob) => new Promise((ok, no) => {
+= => =>
     const r = new FileReader();
-    r.onload = () => ok(r.result.split(',')[1] || '');
-    r.onerror = () => no(r.error);
+ . = => .. || ;
+ . = => .;
     r.readAsDataURL(blob);
 });
-const fromB64 = async (b64, type = 'image/png') => (await fetch(`data:${type};base64,${b64}`)).blob();
+ =>
 
-const PRESETS = [
+常量 预设 = [
     ['openai', 'openai_settings', 'openai_setting_names'],
     ['textgenerationwebui', 'textgenerationwebui_presets', 'textgenerationwebui_preset_names'],
     ['kobold', 'koboldai_settings', 'koboldai_setting_names'],
