@@ -72,7 +72,40 @@ async function collect() {
         const res = await fetch('/User Avatars/' + encodeURIComponent(file));
         if (res.ok) data.avatars.push({ file, image: await toB64(await res.blob()) });
     }
+    data.extensions = await listExtensions();
     return data;
+}
+
+// 第三方插件清单：只有用链接安装的插件查得到下载地址
+async function listExtensions() {
+    status('正在记录插件清单…');
+    const res = await fetch('/api/extensions/discover', { headers: ctx().getRequestHeaders() });
+    if (!res.ok) throw new Error('读取插件清单失败');
+    const out = [];
+    for (const e of await res.json()) {
+        if (!e.name.startsWith('third-party/')) continue;
+        const item = { folder: e.name.slice('third-party/'.length), global: e.type === 'global', url: '' };
+        try {
+            const v = await st('/api/extensions/version', { extensionName: item.folder, global: item.global });
+            item.url = v.remoteUrl || '';
+        } catch { /* 查不到地址也保留名字 */ }
+        out.push(item);
+    }
+    return out;
+}
+
+async function installExtensions(list) {
+    const installed = await listExtensions();
+    const failed = [];
+    for (const [i, e] of list.entries()) {
+        if (installed.some(x => x.folder === e.folder)) continue;
+        status(`正在安装插件 ${i + 1}/${list.length}：${e.folder}`);
+        try {
+            if (!e.url) throw new Error('没有下载地址');
+            await st('/api/extensions/install', { url: e.url, global: e.global }, 'none');
+        } catch { failed.push(e.folder); }
+    }
+    if (failed.length) alert(`这些插件没装上，需要手动安装：\n${failed.join('\n')}`);
 }
 
 async function apply(data) {
@@ -99,6 +132,7 @@ async function apply(data) {
         await st('/api/groups/edit', group, 'none');
         for (const { id, chat } of chats) await st('/api/chats/group/save', { id, chat, force: true }, 'none');
     }
+    await installExtensions(data.extensions || []);
     await st('/api/settings/save', data.settings, 'none');
 }
 
@@ -170,9 +204,11 @@ function check() {
 
 async function backup() {
     check();
+    status('正在连接 GitHub…');
     const { info } = await head();
     if (!info.private && !cfg.pass) throw new Error('这是公开仓库且没有设加密密码，已停止上传。请把仓库改成私有');
-    const blob = await pack(await collect());
+    const data = await collect();
+    const blob = await pack(data);
     const entries = [];
     const addBlob = async (path, part) => {
         const { sha } = await gh('/git/blobs', { method: 'POST', body: { content: await toB64(part), encoding: 'base64' } });
@@ -185,6 +221,12 @@ async function backup() {
     }
     await addBlob('manifest.json', new Blob([JSON.stringify({ type: cfg.type, time: Date.now(), parts, encrypted: !!cfg.pass })]));
 
+    // 明文清单，方便直接在 GitHub 上查插件链接（设了密码则不生成）
+    if (!cfg.pass) {
+        const lines = data.extensions.map(e => `- ${e.folder}：${e.url || '（没有下载地址）'}`);
+        await addBlob('plugins.md', new Blob(['# 插件清单\n\n' + lines.join('\n') + '\n']));
+    }
+
     // 整个替换本类型的文件夹，其他类型原样保留；无父提交，旧版本不留在历史里
     const h = await head();
     const sub = await gh('/git/trees', { method: 'POST', body: { tree: entries } });
@@ -194,7 +236,7 @@ async function backup() {
     await gh(`/git/refs/heads/${h.branch}`, { method: 'PATCH', body: { sha: commit.sha, force: true } });
     Object.assign(cfg, { last: Date.now(), armed: repoPath() + folder() });
     save();
-    status(`备份完成：${new Date().toLocaleString()}`);
+    status(`备份完成：${new Date().toLocaleString()}\n记录了 ${data.extensions.length} 个插件，其中 ${data.extensions.filter(e => e.url).length} 个有下载地址`);
 }
 
 async function restore() {
